@@ -548,3 +548,18 @@ if(/[?&]demo=(\d+)/.test(location.search)){
 </script>
 </body>
 </html>
+
+<script>
+/* العميل ما يختارش الترابيزة: الرقم بييجي من الكود نفسه */
+function renderPick(){
+  var h = '<div class="pick">'
+    + '<div style="width:86px;height:86px;margin:0 auto 20px;border:2px dashed var(--emerald);border-radius:20px;display:flex;align-items:center;justify-content:center">'
+    + '<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="var(--emerald)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'
+    + '<path d="M4 8V5.5A1.5 1.5 0 015.5 4H8M16 4h2.5A1.5 1.5 0 0120 5.5V8M20 16v2.5a1.5 1.5 0 01-1.5 1.5H16M8 20H5.5A1.5 1.5 0 014 18.5V16"/>'
+    + '<path d="M4 12h16"/></svg></div>'
+    + '<h1>امسح كود الترابيزة</h1>'
+    + '<p class="muted">افتح كاميرا الموبايل وامسح الكود اللي على ترابيزتك — الصفحة هتفتح على المنيو ورقم ترابيزتك جاهز.</p>'
+    + '<p class="muted" style="margin-top:16px">الكود مش شغال؟ نادي على الكاشير.</p></div>';
+  document.getElementById("app").innerHTML = h;
+}
+</script>
