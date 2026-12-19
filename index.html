@@ -580,3 +580,245 @@ function renderPick(){
   }, true);
 })();
 </script>
+
+<style>
+/* ---------- admin (web dashboard) ---------- */
+.ord{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:12px;margin-bottom:10px}
+.ord .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tbadge{font-weight:900;color:var(--emerald);font-size:15px}
+.st{font-size:11px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--mut)}
+.st.new{color:#FFD166;border-color:#5A4A1A;background:#241F10}
+.st.prep{color:#7EC8FF;border-color:#1F4A6B;background:#10202A}
+.st.done{color:#8EE6A1;border-color:#1F5B2C;background:#0F2415}
+.st.cancel{color:#FF9C9C;border-color:#5B2020;background:#241010}
+.ord .items{font-size:13px;color:var(--txt);margin:8px 0}
+.ord .items div{display:flex;justify-content:space-between;padding:2px 0}
+.ord .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.ord .acts button{flex:1;min-width:92px;padding:9px 6px;border-radius:10px;border:1px solid var(--line);background:#1F1F24;color:var(--txt);font-family:inherit;font-weight:700;font-size:13px;cursor:pointer}
+.ord .acts button.p{background:var(--emerald);color:var(--onprim);border-color:var(--emerald)}
+.mrow{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.mrow .mname{flex:1;font-size:14px;color:var(--txt)}
+.mrow .mprice{width:80px;padding:8px;border-radius:10px;border:1px solid var(--line);background:#111;color:var(--txt);font-family:inherit;text-align:center}
+.mrow .mon{font-size:12px;color:var(--mut);display:flex;align-items:center;gap:4px}
+.rcpt{max-width:330px;margin:0 auto;background:#fff;color:#000;border-radius:14px;padding:16px}
+.rcpt h2{margin:0;font-size:19px;text-align:center}
+.rcpt .sub{text-align:center;font-size:11px;color:#555}
+.rcpt .hr{border-top:1px dashed #999;margin:9px 0}
+.rcpt .row{display:flex;justify-content:space-between;font-size:13px;padding:2px 0}
+.rcpt .tot{font-weight:900;font-size:15px;border-top:1px solid #000;margin-top:6px;padding-top:6px}
+@media print{
+  body{background:#fff!important}
+  .rcpt{border-radius:0;padding:0;max-width:none}
+}
+
+</style>
+<script>
+// ---------- web admin: orders + menu + receipt ----------
+var ADM = {tab:"orders", orders:[], seen:{}, timer:null, staff:null, ready:false};
+
+function admStatusName(s){ return s==="prep" ? "بيتجهز" : (s==="done"||s==="closed") ? "تم التسليم" : s==="cancel" ? "ملغي" : "جديد"; }
+function admBeep(){
+  try{
+    var C = window.AudioContext || window.webkitAudioContext; if(!C) return;
+    var c = new C(), o = c.createOscillator(), g = c.createGain();
+    o.connect(g); g.connect(c.destination); o.type = "sine"; o.frequency.value = 880;
+    g.gain.setValueAtTime(0.001, c.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.28, c.currentTime + 0.02);
+    o.start(); o.stop(c.currentTime + 0.4);
+  }catch(e){}
+}
+function admGo(){
+  var bar = document.getElementById("bar"); if(bar) bar.style.display = "none";
+  var pin = sessionStorage.getItem("adm_pin");
+  if(pin){ ADM.staff = {name: sessionStorage.getItem("adm_name") || "", pin: pin}; admPanel(); }
+  else admLogin();
+}
+function admLogin(){
+  document.getElementById("app").innerHTML =
+      '<div class="wrap" style="padding-top:26px;max-width:420px">'
+    + '<div class="card"><h1 style="margin:0 0 6px;font-size:20px;color:var(--ink)">لوحة التحكم</h1>'
+    + '<p class="muted" style="font-size:13px;margin:0 0 10px">ادخل بالـPIN بتاع الكاشير أو الإدارة.</p>'
+    + '<input id="apin" type="tel" inputmode="numeric" autocomplete="off" placeholder="PIN" style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:#111;color:var(--txt);font-family:inherit;font-size:16px;text-align:center"/>'
+    + '<button class="btn prim" id="ago" style="width:100%;margin-top:10px;height:46px">دخول</button>'
+    + '<div id="aerr" style="color:#E06C6C;font-size:12px;margin-top:8px;min-height:16px"></div></div></div>';
+  var go = function(){
+    var p = document.getElementById("apin").value.trim(); if(!p) return;
+    document.getElementById("aerr").textContent = "بيدوّر…";
+    api("/staff.json").then(function(s){
+      var ok = null;
+      for(var k in (s||{})){ var u = s[k]; if(u && u.active !== false && String(u.pin) === p){ ok = u; break; } }
+      if(!ok){ document.getElementById("aerr").textContent = "PIN غلط"; return; }
+      sessionStorage.setItem("adm_pin", p);
+      sessionStorage.setItem("adm_name", ok.name || "");
+      ADM.staff = {name: ok.name || "", pin: p};
+      admPanel();
+    }).catch(function(){ document.getElementById("aerr").textContent = "مش قادر أوصل للسيرفر"; });
+  };
+  document.getElementById("ago").onclick = go;
+  document.getElementById("apin").addEventListener("keydown", function(e){ if(e.key === "Enter") go(); });
+}
+function admPanel(){
+  document.getElementById("app").innerHTML =
+      '<div class="wrap" style="padding-top:14px">'
+    + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">'
+    + '<div><div style="font-weight:900;font-size:19px;color:var(--ink)">لوحة التحكم</div>'
+    + '<div class="muted" style="font-size:12px">' + esc(BRAND.cafe) + (ADM.staff && ADM.staff.name ? (" · " + esc(ADM.staff.name)) : "") + '</div></div>'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap">'
+    + '<button class="cat on" id="tabOrders">الطلبات</button>'
+    + '<button class="cat" id="tabMenu">المنيو</button>'
+    + '<a class="cat" href="#qr" style="text-decoration:none;display:inline-flex;align-items:center">الأكواد</a>'
+    + '<button class="cat" id="tabOut">خروج</button></div></div>'
+    + '<div id="admBody"></div></div>';
+  document.getElementById("tabOrders").onclick = function(){ ADM.tab = "orders"; admBody(); };
+  document.getElementById("tabMenu").onclick = function(){ ADM.tab = "menu"; admBody(); };
+  document.getElementById("tabOut").onclick = function(){
+    sessionStorage.removeItem("adm_pin"); sessionStorage.removeItem("adm_name");
+    location.hash = ""; location.reload();
+  };
+  admBody();
+  if(ADM.timer) clearInterval(ADM.timer);
+  ADM.timer = setInterval(function(){ if(ADM.tab === "orders") admLoadOrders(); }, 5000);
+}
+function admBody(){
+  if(ADM.tab === "orders"){
+    document.getElementById("admBody").innerHTML = '<div class="muted" style="padding:18px 0">بتحمّل الطلبات…</div>';
+    admLoadOrders();
+  } else admMenu();
+}
+function admCard(o){
+  var t = new Date(o.ts || Date.now());
+  var tm = ("0" + t.getHours()).slice(-2) + ":" + ("0" + t.getMinutes()).slice(-2);
+  var h = '<div class="ord"><div class="top">'
+    + '<div><span class="tbadge">ترابيزة ' + (o.table || "?") + '</span> <span class="muted" style="font-size:12px">' + tm + '</span></div>'
+    + '<div class="st ' + (o.status || "new") + '">' + admStatusName(o.status) + '</div></div>'
+    + '<div class="items">';
+  (o.items || []).forEach(function(it){
+    h += '<div><span>' + it.qty + ' × ' + esc(it.name) + '</span><span>' + money((it.qty || 1) * (it.price || 0)) + '</span></div>';
+  });
+  h += '</div>';
+  if(o.note) h += '<div class="muted" style="font-size:12px;margin-bottom:4px">ملاحظة: ' + esc(o.note) + '</div>';
+  h += '<div style="display:flex;justify-content:space-between;font-weight:900;color:var(--ink);margin-top:6px"><span>الإجمالي</span><span>' + money(o.total || 0) + '</span></div>';
+  h += '<div class="acts">';
+  if(o.status === "new") h += '<button class="p" data-st="prep" data-id="' + o.id + '">ابدأ التحضير</button>';
+  if(o.status === "prep") h += '<button class="p" data-st="done" data-id="' + o.id + '">تم التسليم</button>';
+  h += '<button data-rcpt="' + o.id + '">فاتورة</button>';
+  if(o.status !== "done" && o.status !== "closed" && o.status !== "cancel") h += '<button data-st="cancel" data-id="' + o.id + '">إلغاء</button>';
+  h += '</div></div>';
+  return h;
+}
+function admBind(){
+  Array.prototype.forEach.call(document.querySelectorAll("[data-st]"), function(b){
+    b.onclick = function(){
+      var id = b.getAttribute("data-id"), st = b.getAttribute("data-st");
+      b.disabled = true; b.textContent = "…";
+      api("/orders/" + id + ".json", {method:"PATCH", body:JSON.stringify({status:st, stTs:Date.now(), by:(ADM.staff && ADM.staff.name) || ""})})
+        .then(function(){ admLoadOrders(); })
+        .catch(function(e){ b.disabled = false; toast("مش قادر أحدّث الطلب"); });
+    };
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-rcpt]"), function(b){
+    b.onclick = function(){ location.hash = "rcpt/" + b.getAttribute("data-rcpt"); };
+  });
+}
+function admLoadOrders(){
+  api("/orders.json").then(function(o){
+    var a = obj2arr(o);
+    a.sort(function(x, y){ return (y.ts || 0) - (x.ts || 0); });
+    ADM.orders = a;
+    var box = document.getElementById("admBody"); if(!box) return;
+    if(!a.length){ box.innerHTML = '<div class="empty">مفيش طلبات لسه.<br><span class="muted" style="font-size:12px">جرّب تطلب من منيو الترابيزة وشوف الطلب هنا.</span></div>'; ADM.ready = true; return; }
+    var h = "", nw = 0, fresh = false;
+    a.forEach(function(od){
+      if(od.status === "new"){ nw++; if(!ADM.seen[od.id]) fresh = true; }
+      ADM.seen[od.id] = 1;
+      h += admCard(od);
+    });
+    box.innerHTML = '<div class="muted" style="font-size:12px;margin-bottom:8px">' + a.length + ' طلب · ' + nw + ' جديد · بيتحدّث كل ٥ ثواني</div>' + h;
+    admBind();
+    if(fresh && ADM.ready) admBeep();
+    ADM.ready = true;
+  }).catch(function(){
+    var box = document.getElementById("admBody");
+    if(box) box.innerHTML = '<div class="empty">مش قادر أحمّل الطلبات — اتأكد من النت.</div>';
+  });
+}
+function admMenu(){
+  document.getElementById("admBody").innerHTML = '<div class="muted" style="padding:18px 0">بتحمّل المنيو…</div>';
+  Promise.all([api("/menu.json"), api("/cats.json")]).then(function(r){
+    var menu = obj2arr(r[0] || {}), cats = obj2arr(r[1] || {});
+    cats.sort(function(a, b){ return (a.order || 99) - (b.order || 99); });
+    var h = '<div class="muted" style="font-size:12px;margin-bottom:4px">عدّل السعر أو اقفل الصنف، وبعدين اضغط حفظ.</div>';
+    cats.forEach(function(c){
+      var its = menu.filter(function(m){ return m.cat === c._id; });
+      if(!its.length) return;
+      its.sort(function(a, b){ return (a.order || 99) - (b.order || 99); });
+      h += '<div class="sect" style="margin-top:14px"><h2>' + esc(c.name) + '</h2><i></i></div>';
+      its.forEach(function(m){
+        h += '<div class="mrow" data-mid="' + m._id + '">'
+          + '<div class="mname">' + esc(m.name) + '</div>'
+          + '<input class="mprice" type="number" min="0" step="1" value="' + (m.price || 0) + '"/>'
+          + '<label class="mon"><input type="checkbox" class="mact" ' + (m.active === false ? "" : "checked") + '/> ظاهر</label>'
+          + '</div>';
+      });
+    });
+    h += '<div style="margin-top:16px"><button class="btn prim" id="msave" style="height:46px;width:100%">حفظ التغييرات</button><div id="mmsg" class="muted" style="margin-top:8px;font-size:12px"></div></div>';
+    document.getElementById("admBody").innerHTML = h;
+    document.getElementById("msave").onclick = function(){
+      var msg = document.getElementById("mmsg"); msg.textContent = "بيحفظ…";
+      var rows = document.querySelectorAll(".mrow");
+      var jobs = [];
+      Array.prototype.forEach.call(rows, function(row){
+        var id = row.getAttribute("data-mid");
+        var price = Number(row.querySelector(".mprice").value || 0);
+        var active = row.querySelector(".mact").checked;
+        jobs.push(api("/menu/" + id + ".json", {method:"PATCH", body:JSON.stringify({price:price, active:active})}));
+      });
+      Promise.all(jobs).then(function(){ msg.textContent = "اتحفظ ✓"; }).catch(function(){ msg.textContent = "فيه حاجة فشلت — جرب تاني"; });
+    };
+  }).catch(function(){
+    document.getElementById("admBody").innerHTML = '<div class="empty">مش قادر أحمّل المنيو.</div>';
+  });
+}
+function renderReceipt(id){
+  document.getElementById("app").innerHTML = '<div class="muted" style="padding:30px;text-align:center">بجهّز الفاتورة…</div>';
+  api("/orders/" + id + ".json").then(function(o){
+    if(!o){ document.getElementById("app").innerHTML = '<div class="empty">الطلب مش موجود.</div>'; return; }
+    var t = new Date(o.ts || Date.now());
+    var d = ("0" + t.getDate()).slice(-2) + "/" + ("0" + (t.getMonth() + 1)).slice(-2) + "/" + t.getFullYear()
+          + " · " + ("0" + t.getHours()).slice(-2) + ":" + ("0" + t.getMinutes()).slice(-2);
+    var h = '<div class="wrap" style="padding-top:16px"><div class="rcpt">'
+      + '<h2>' + esc(BRAND.cafe) + '</h2><div class="sub">' + esc(BRAND.phone || "") + '</div>'
+      + '<div class="hr"></div>'
+      + '<div class="row"><span>فاتورة</span><span>#' + esc(String(o.id || "").slice(-6)) + '</span></div>'
+      + '<div class="row"><span>ترابيزة</span><span>' + (o.table || "?") + '</span></div>'
+      + '<div class="row"><span>الوقت</span><span>' + d + '</span></div>'
+      + '<div class="hr"></div>';
+    (o.items || []).forEach(function(it){
+      h += '<div class="row"><span>' + it.qty + ' × ' + esc(it.name) + '</span><span>' + money((it.qty || 1) * (it.price || 0)) + '</span></div>';
+    });
+    h += '<div class="hr"></div><div class="row tot"><span>الإجمالي</span><span>' + money(o.total || 0) + '</span></div>'
+      + '<div class="sub" style="margin-top:14px">شكراً لزيارتكم · ' + esc(BRAND.cafe) + '</div></div>'
+      + '<div class="noprint" style="display:flex;gap:8px;justify-content:center;margin-top:16px">'
+      + '<button class="btn prim" id="rprint" style="height:44px;padding:0 20px">طباعة الفاتورة</button>'
+      + '<a class="btn" href="#admin" style="height:44px;padding:0 20px;display:flex;align-items:center;text-decoration:none">رجوع</a>'
+      + '</div></div>';
+    document.getElementById("app").innerHTML = h;
+    document.getElementById("rprint").onclick = function(){ window.print(); };
+  }).catch(function(){
+    document.getElementById("app").innerHTML = '<div class="empty">مش قادر أحمّل الفاتورة.</div>';
+  });
+}
+
+
+/* admin routing for the demo build */
+window.addEventListener("hashchange", function(){
+  if(location.hash.indexOf("rcpt/") >= 0){ renderReceipt(location.hash.split("rcpt/")[1]); }
+  else if(location.hash.indexOf("admin") >= 0){ admGo(); }
+  else { boot(); }
+});
+setTimeout(function(){
+  if(location.hash.indexOf("admin") >= 0){ admGo(); }
+  else if(location.hash.indexOf("rcpt/") >= 0){ renderReceipt(location.hash.split("rcpt/")[1]); }
+}, 500);
+
+</script>
