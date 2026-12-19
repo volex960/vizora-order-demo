@@ -563,3 +563,20 @@ function renderPick(){
   document.getElementById("app").innerHTML = h;
 }
 </script>
+
+<script>
+/* category chips: jump to the section */
+(function(){
+  try{ var st=document.createElement("style"); st.textContent=".sect{scroll-margin-top:78px}"; document.head.appendChild(st); }catch(e){}
+  document.addEventListener("click", function(e){
+    var b = e.target && e.target.closest ? e.target.closest("[data-cat]") : null;
+    if(!b) return;
+    e.preventDefault(); e.stopPropagation();
+    var label = (b.textContent || "").trim();
+    var secs = document.querySelectorAll(".sect"), target = null;
+    for(var i=0;i<secs.length;i++){ if((secs[i].textContent||"").trim() === label){ target = secs[i]; break; } }
+    Array.prototype.forEach.call(document.querySelectorAll("[data-cat]"), function(x){ x.classList.toggle("on", x === b); });
+    if(target){ try{ target.scrollIntoView({behavior:"smooth", block:"start"}); }catch(err){ target.scrollIntoView(); } }
+  }, true);
+})();
+</script>
